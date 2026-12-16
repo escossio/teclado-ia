@@ -3,6 +3,7 @@ package com.escossio.teclado
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.inputmethodservice.InputMethodService
@@ -46,6 +47,8 @@ class CleanKeyboardService : InputMethodService() {
     private var selectionStart = -1
     private var selectionEnd = -1
     private val clipboard by lazy { ClipboardController(this) }
+    private val recentScreenshots by lazy { RecentScreenshotController(this) }
+    private var recentScreenshot: RecentScreenshotController.Screenshot? = null
     private var accentPopup: PopupWindow? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private val toolbarUpdate = Runnable { refreshToolbar() }
@@ -97,6 +100,8 @@ class CleanKeyboardService : InputMethodService() {
     override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         inputSession++
+        recentScreenshot = null
+        recentScreenshots.stop()
         selectionStart = attribute.initialSelStart
         selectionEnd = attribute.initialSelEnd
         mainHandler.removeCallbacks(toolbarUpdate)
@@ -128,6 +133,7 @@ class CleanKeyboardService : InputMethodService() {
         clipboard.start { scheduleToolbarUpdate() }
         refreshAutomaticShift()
         renderKeyboard()
+        startScreenshotSuggestions(info)
         scheduleToolbarUpdate()
     }
 
@@ -166,6 +172,7 @@ class CleanKeyboardService : InputMethodService() {
         accentPopup?.dismiss()
         keyboard = null
         toolbar = null
+        recentScreenshots.destroy()
         super.onDestroy()
     }
 
@@ -441,13 +448,48 @@ class CleanKeyboardService : InputMethodService() {
         if (currentInputEditorInfo?.inputType == InputType.TYPE_NULL) {
             sendKeyChar(value.first())
         } else {
-            connection.commitText(value, 1)
+            val edit = punctuationEdit(connection, value)
+            if (edit == null) {
+                connection.commitText(value, 1)
+            } else {
+                connection.beginBatchEdit()
+                try {
+                    connection.finishComposingText()
+                    if (edit.deleteBefore == 0 || connection.deleteSurroundingText(edit.deleteBefore, 0)) {
+                        connection.commitText(edit.text, 1)
+                    } else {
+                        connection.commitText(value, 1)
+                    }
+                } finally {
+                    connection.endBatchEdit()
+                }
+            }
         }
         if (shift == Shift.ONCE) {
             shift = Shift.OFF
             if (!symbols && !numericField) renderKeyboard()
         }
         scheduleToolbarUpdate()
+    }
+
+    private fun punctuationEdit(connection: InputConnection, value: String): PortuguesePunctuation.Edit? {
+        if (value.length != 1 || value[0] !in ".,!?;:" || passwordField || numericField) return null
+        val type = currentInputEditorInfo?.inputType ?: return null
+        if (type and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT) return null
+        if (type and InputType.TYPE_MASK_VARIATION in setOf(
+                InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+                InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+                InputType.TYPE_TEXT_VARIATION_URI
+            )) return null
+        if (selectionStart < 0 || selectionStart != selectionEnd) return null
+        return try {
+            if (!connection.getSelectedText(0).isNullOrEmpty()) return null
+            val before = connection.getTextBeforeCursor(128, 0)?.toString() ?: return null
+            val after = connection.getTextAfterCursor(1, 0)?.toString() ?: return null
+            PortuguesePunctuation.plan(before, after, value)
+        } catch (_: RuntimeException) {
+            null
+        }
     }
 
     private fun deleteOne() {
@@ -473,6 +515,24 @@ class CleanKeyboardService : InputMethodService() {
         mainHandler.removeCallbacks(toolbarUpdate)
         clipboard.stop()
         toolbar?.removeAllViews()
+        recentScreenshot = null
+        recentScreenshots.stop()
+    }
+
+    private fun startScreenshotSuggestions(editor: EditorInfo) {
+        recentScreenshot = null
+        val supported = editor.contentMimeTypes ?: emptyArray()
+        if (passwordField || !supported.any { it.startsWith("image/") || it == "*/*" }) {
+            recentScreenshots.stop()
+            return
+        }
+        val session = inputSession
+        recentScreenshots.start(supported) { screenshot ->
+            if (inputViewActive && inputSession == session) {
+                recentScreenshot = screenshot
+                scheduleToolbarUpdate()
+            }
+        }
     }
 
     private fun scheduleToolbarUpdate() {
@@ -486,7 +546,36 @@ class CleanKeyboardService : InputMethodService() {
         if (!inputViewActive) return
         val session = inputSession
         val clipAction = clipboard.peek(currentInputEditorInfo)
-        if (clipAction != null) {
+        val screenshot = recentScreenshot
+        val showScreenshot = screenshot != null &&
+            System.currentTimeMillis() - screenshot.modifiedAt in 0L..600_000L &&
+            (clipAction == null || screenshot.modifiedAt >= clipAction.timestampMillis)
+        if (showScreenshot && screenshot != null) {
+            addKey(row, "Print", 1f, "Colar captura de tela recente", true) {
+                if (!inputViewActive || inputSession != session) return@addKey
+                val connection = currentInputConnection ?: return@addKey
+                val editor = currentInputEditorInfo ?: return@addKey
+                val error = recentScreenshots.paste(screenshot, connection, editor)
+                if (error != null) Toast.makeText(this, error, Toast.LENGTH_SHORT).show()
+                scheduleToolbarUpdate()
+            }.apply {
+                textSize = 13f
+                setPadding(dp(4), 0, dp(4), 0)
+                screenshot.thumbnail?.let { bitmap ->
+                    val scale = dp(30).toFloat() / maxOf(bitmap.width, bitmap.height)
+                    val thumbnail = BitmapDrawable(resources, bitmap).apply {
+                        setBounds(0, 0, (bitmap.width * scale).toInt().coerceAtLeast(1),
+                            (bitmap.height * scale).toInt().coerceAtLeast(1))
+                    }
+                    setCompoundDrawables(thumbnail, null, null, null)
+                    compoundDrawablePadding = dp(4)
+                }
+                layoutParams = (layoutParams as LinearLayout.LayoutParams).apply {
+                    width = dp(94)
+                    weight = 0f
+                }
+            }
+        } else if (clipAction != null) {
             addKey(row, clipAction.label, 1.15f, clipAction.label, true) {
                 if (!inputViewActive || inputSession != session) return@addKey
                 val connection = currentInputConnection ?: return@addKey

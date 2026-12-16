@@ -11,7 +11,7 @@ import android.view.inputmethod.InputContentInfo
 
 class ClipboardController(context: Context) {
     enum class Kind { TEXT, IMAGE }
-    data class Action(val kind: Kind, val label: String)
+    data class Action(val kind: Kind, val label: String, val timestampMillis: Long)
 
     private val clipboard = context.getSystemService(ClipboardManager::class.java)
     private val resolver = context.contentResolver
@@ -48,13 +48,13 @@ class ClipboardController(context: Context) {
         return try {
             val description = clipboard.primaryClipDescription ?: return null
             when (kindOf(description)) {
-                Kind.TEXT -> Action(Kind.TEXT, "Colar texto")
+                Kind.TEXT -> Action(Kind.TEXT, "Colar texto", description.timestamp)
                 Kind.IMAGE -> {
                     val supported = (0 until description.mimeTypeCount).any {
                         val mime = description.getMimeType(it)
                         mime.startsWith("image/") && accepts(mime, editorInfo)
                     }
-                    if (supported) Action(Kind.IMAGE, "Colar imagem") else null
+                    if (supported) Action(Kind.IMAGE, "Colar imagem", description.timestamp) else null
                 }
                 null -> null
             }
