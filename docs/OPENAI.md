@@ -1,7 +1,7 @@
 # OpenAI: preparação da assistência ao rascunho
 
 **Estado:** proposta técnica para o próximo incremento. Este documento não implementa nem ativa consultas.
-OpenAI está confirmada para texto; organização, projeto, credencial, modelo e implantação ainda não foram selecionados nesta preparação.
+OpenAI está confirmada para texto. O usuário informou que gerou a chave exclusiva; sua instalação e autenticação ainda não foram confirmadas. Modelo e implantação do backend continuam pendentes.
 
 ## Direção confirmada
 
@@ -76,11 +76,30 @@ O modelo e seus parâmetros específicos serão definidos após comparar qualida
 `store: false` não promete retenção zero na OpenAI: controles de abuso podem reter conteúdo por até 30 dias por padrão, com exceções documentadas.
 A política de dados e os controles efetivos da organização/projeto precisam ser considerados antes da ativação.
 
+## Configurar a chave no AGT
+
+O script [configurar-openai-agt.py](../scripts/configurar-openai-agt.py) recebe a chave em uma entrada oculta no terminal e grava somente `OPENAI_API_KEY` em `/etc/teclado-ia/openai.env`, fora do repositório e do catálogo público de APKs. O diretório fica com permissão `700`; o arquivo, `600`, pertencente a `root:root`.
+
+O utilitário foi instalado no AGT. Para inserir a chave já gerada, execute no terminal do servidor:
+
+```bash
+sudo /usr/local/sbin/teclado-configurar-openai
+```
+
+Cole a chave no prompt e pressione Enter. A chave não é aceita como argumento. Se o arquivo já existir, o script pede confirmação antes de substituí-lo. A entrada exige terminal com eco desativado; destinos com link simbólico são recusados. A gravação usa arquivo temporário com acesso restrito e substituição atômica.
+
+Para instalar o mesmo utilitário a partir de uma cópia deste repositório:
+
+```bash
+sudo install -o root -g root -m 0755 scripts/configurar-openai-agt.py /usr/local/sbin/teclado-configurar-openai
+```
+
+Verificação focada executada no AGT com chave fictícia e diretório temporário: entrada oculta, permissões, preservação do arquivo ao cancelar ou informar formato inválido e recusa de link simbólico. Nenhuma chave real foi lida ou chamada de API realizada. O script não valida autenticação, não inicia serviços nem altera credenciais de outros projetos. O backend ainda precisa ser configurado para carregar esse arquivo.
+
 ## Próxima etapa
 
-Selecionar a organização e o projeto corretos e criar a nova chave pelo fluxo seguro, sem reutilizar credenciais existentes.
-Preparar o gateway e a captura/revisão no teclado com este contrato; definir o destino de implantação separadamente.
-Este checkpoint não inclui implantação no AGT, consulta funcionando em aparelho ou nova publicação de APK.
+Depois da inserção da chave, confirmar sua presença sem revelar o conteúdo e preparar o gateway e a captura/revisão no teclado com este contrato. Definir a implantação do backend separadamente.
+Este checkpoint inclui somente o utilitário de configuração no AGT; não inclui backend em operação, consulta funcionando em aparelho ou nova publicação de APK.
 
 ## Fontes oficiais
 
