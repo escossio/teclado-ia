@@ -1,11 +1,11 @@
 # Teste manual do piloto
 
-0.1.0: uso básico aprovado por relato do usuário. 0.2.0: compilada e publicada; o usuário confirmou colar texto e relatou problema de pontuação. 0.2.1: **compilada e publicada; roteiro em aparelho não executado**. A regra de pontuação passou em oito casos focados no CI03. Esses registros não equivalem à execução integral deste roteiro. Registre APK, aparelho, Android, data e resultado; use apenas texto, senha fictícia e imagem de teste, sem publicar dados pessoais.
+Histórico: uso básico na 0.1.0, colar texto na 0.2.0 e pontuação na 0.2.1 aprovados por relato do usuário. A 0.2.1 foi publicada e a regra de pontuação passou em oito casos focados no CI03. Print continua sem confirmação; ajustes de imagens e layout estão suspensos. A integração OpenAI ainda não foi implementada ou ativada: o roteiro abaixo fica para depois da implementação, sem presumir execução. Registre versão, aparelho, Android e resultados, usando apenas dados fictícios.
 
-1. Atualizar e selecionar Teclado; conferir troca de teclado, acentos, maiúsculas, apagar, Enter e linha permanente de dígitos com símbolos ao segurar, sem teclas cortadas ou envio involuntário.
-2. Completar `Olá` por sugestão, inserir vírgula e continuar até `Olá, tudo bom?`; conferir ausência de espaço antes da pontuação. Escrever também `3,14` e `https://exemplo.com/a?b=1`, preservando números e endereço sem espaços acrescentados.
-3. Aplicar sugestões no fim da palavra; conferir que desaparecem com seleção, cursor no meio da palavra, mudança de campo e campo de senha fictícia, sem alterar texto alheio à palavra.
-4. Copiar e colar texto com acentos e quebra de linha; conferir clipboard vazio e ausência de histórico. Se houver uma imagem copiada e acessível, testar colagem em editor compatível e indisponibilidade nos demais.
-5. Confirmar que Capturas recentes começa desativado e não abre o seletor sozinho. Escolher manualmente a pasta usada pelo aparelho, conferir o status e reabrir o aplicativo para verificar a persistência; cancelar o seletor deve manter a escolha anterior.
-6. Criar uma captura de teste e, em até 10 minutos, abrir um campo que aceite imagens no aplicativo de destino; tocar em Print para inserir. Nada deve ser inserido ou enviado automaticamente. Experimente aqui aceita só texto e não deve exibir Print; capturas antigas não devem ser oferecidas.
-7. Desativar Capturas recentes e reabrir o aplicativo: acesso e atalho devem permanecer desativados. Se o provedor revogar o acesso, conferir indisponibilidade sem travamento ou perda do rascunho.
+1. Conferir a base de digitação: acentos, maiúsculas, apagar, Enter, símbolos, colar texto e pontuação em `Olá, tudo bom?`, `3,14` e `https://exemplo.com/a?b=1`.
+2. Digitar `Olá, cono voce está` e solicitar ajuda: receber uma sugestão para a frase inteira, preservando o sentido, além do autocompletar de palavras existente.
+3. Revisar, aplicar ou descartar a sugestão; o texto deve continuar editável e a mensagem nunca deve ser enviada automaticamente.
+4. Digitar sem solicitar ajuda e usar uma senha fictícia: não deve haver consulta automática por tecla nem captura de tela para completar o contexto.
+5. Alterar o rascunho ou trocar de campo enquanto a consulta está pendente; uma resposta antiga não deve substituir o texto atual sem nova escolha do usuário.
+6. No ambiente de teste do gateway, conferir recusa de acesso sem autenticação antes de expor a API e confirmar que a chave exclusiva não está no APK, no Git ou nos logs.
+7. Simular indisponibilidade ou demora da consulta; o teclado deve preservar o rascunho e permitir continuar digitando, sem aplicar texto ou enviar mensagem por conta própria.

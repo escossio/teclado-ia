@@ -1,38 +1,40 @@
 # Teclado
 
-Teclado Android experimental, escrito em Kotlin, com código original e digitação local em português brasileiro. A assistência de IA será acrescentada depois. Repositório: [escossio/teclado-ia](https://github.com/escossio/teclado-ia).
+Teclado Android experimental, escrito em Kotlin, com código original e digitação local em português brasileiro. A integração com OpenAI está em preparação. Repositório: [escossio/teclado-ia](https://github.com/escossio/teclado-ia).
 
 ## Estado atual
 
-**0.2.1 compilada no CI03 e publicada**: ajuste de pontuação e opção de inserir capturas recentes de uma pasta escolhida pelo usuário. Assinatura e integridade do download conferidas. A regra de pontuação passou por uma verificação focada; a integração em aparelho ainda aguarda avaliação.
+**0.2.1 continua sendo o último APK publicado**, com assinatura e integridade conferidas. O usuário aprovou a pontuação por relato de uso. Print ainda não apareceu; uma pasta incorreta é hipótese não confirmada. Novos ajustes de imagens e layout estão suspensos.
 
-A **0.2.0** foi compilada no CI03 e publicada, com assinatura e download conferidos. O usuário confirmou que colar texto funciona e relatou espaços indevidos antes da pontuação; isso não representa aprovação de todas as funções.
-
-A **0.1.0** foi compilada no CI03. O usuário informou instalação e seleção do teclado e aprovou o uso básico no WhatsApp. Isso é um relato do usuário, não uma execução nossa nem a conclusão de todos os itens do roteiro manual.
+A **0.2.0** foi compilada e publicada; o usuário confirmou colar texto e então relatou o problema de pontuação. Na **0.1.0**, também compilada no CI03, ele informou instalação, seleção e uso básico satisfatório no WhatsApp. Esses relatos não comprovam todas as funções nem substituem uma execução integral do roteiro.
 
 ## Base 0.2.0 e correção 0.2.1
 
-- Preservar letras, ç, acentos, maiúsculas, apagar, espaço, Enter, seletor, configurações e campo de teste.
-- Teclas aproximadamente 10% mais altas; linha permanente de dígitos com símbolos menores visíveis nas mesmas teclas, inseridos ao segurar.
-- Até três sugestões para completar palavras, calculadas offline com vocabulário inicial próprio e aplicadas ao toque.
-- Colar texto e, quando o editor aceitar e o provedor permitir acesso, imagens; sem histórico da área de transferência.
-- Corrigir a pontuação após completar palavras e oferecer capturas recentes mediante ativação opcional.
+A base oferece letras, ç, acentos, maiúsculas, apagar, espaço, Enter, seletor e campo de teste; teclas maiores e linha permanente de dígitos com símbolos ao segurar. Inclui até três sugestões offline de palavras, pontuação ajustada e colagem compatível, sem histórico próprio da área de transferência.
 
-O aplicativo se chama **Teclado** e usa `com.escossio.teclado`. Esta versão não inclui rede, backend, IA, aprendizado do texto digitado, contexto de conversas ou perfis. Autocorreção automática de palavras, deslize e ditado ficam fora do incremento.
+O aplicativo se chama **Teclado** e usa `com.escossio.teclado`. O APK 0.2.1 não inclui rede, backend, IA, aprendizado do texto digitado, contexto de conversas ou perfis. Autocorreção automática de palavras, deslize e ditado ainda não estão implementados.
 
 O autocompletar começa com duas letras no fim de uma palavra e tem cobertura limitada ao vocabulário inicial. Fica oculto em senhas, com seleção ou cursor no meio da palavra. Colar usa o conteúdo atual da área de transferência; uma captura recém-feita pode não estar ali.
 
-Em **Capturas recentes**, escolha a pasta em que seu aparelho salva screenshots; o nome e a localização variam. O acesso é persistido somente para leitura dessa pasta e pode ser desativado. O atalho **Print** poderá oferecer a imagem compatível mais recente dessa pasta, modificada nos últimos 10 minutos, com uma miniatura local em memória; o usuário toca para inserir. Conteúdo copiado depois tem prioridade. Não há captura automática, leitura da tela ou acesso amplo à galeria. **Experimente aqui aceita só texto**; teste imagens no aplicativo de destino.
+O recurso existente **Capturas recentes** usa uma pasta escolhida pelo usuário, com acesso persistido somente de leitura e opção de desativar. Print depende de imagem compatível dessa pasta, modificada nos últimos 10 minutos, e de campo que aceite imagens; conteúdo copiado depois tem prioridade. Não há captura automática, leitura da tela ou acesso amplo à galeria. **Experimente aqui aceita só texto.**
+
+## Preparação da assistência OpenAI
+
+O fluxo previsto é escrever o rascunho completo, solicitar uma sugestão, revisar e escolher o que aplicar. Por exemplo, `Olá, cono voce está` deve receber ajuda para a frase inteira, além do autocompletar de palavras existente. Não haverá consulta por tecla nem envio autônomo da mensagem. **Essa integração ainda não foi implementada ou ativada.**
+
+A credencial será **nova e exclusiva deste projeto**, mantida no servidor, nunca no APK ou no Git. Não será reutilizada uma chave de outro projeto. O gateway precisa de autenticação antes de expor a API. Preparar credencial, contrato e configuração não significa colocar o serviço em operação: implantação é um passo separado, com configuração concreta e sem mudanças de produção nesta preparação. Anúncios e divulgação estão adiados.
+
+O [desenho da integração](docs/OPENAI.md) registra o contrato, a captura do rascunho completo e a proteção contra sugestões que chegaram depois de o texto mudar.
 
 ## Experimentar
 
 Piloto atual: [APK 0.2.1 de debug](https://apk.escossio.com/apk/teclado-ia-0.2.1-debug.apk), 927.452 bytes. Histórico preservado: [APK 0.2.0](https://apk.escossio.com/apk/teclado-ia-0.2.0-debug.apk) e [APK 0.1.0](https://apk.escossio.com/apk/teclado-ia-0.1.0-debug.apk).
 
-Instale o APK como atualização da versão anterior: pacote e assinatura foram mantidos, e o código da versão passou para 3. Na primeira instalação, abra Teclado, habilite-o nas configurações de entrada do Android e selecione-o. Para Print, abra Capturas recentes e toque em Escolher pasta de capturas; confirme no seletor do Android a pasta usada pelo aparelho. Essa opção começa desativada.
+Instale o APK como atualização da versão anterior: pacote e assinatura foram mantidos, e o código da versão passou para 3. Na primeira instalação, abra Teclado, habilite-o nas configurações de entrada do Android e selecione-o. A escolha de pasta para capturas permanece opcional e começa desativada.
 
 SHA-256 do APK 0.2.1: `2d59fb52988b2d2179e6ea8403b47d1ae3d3d0e11ccc6c969037bfa4ded572a0`.
 
-Faça a verificação curta de [teste manual](docs/TESTE-MANUAL.md). Ativar este teclado não remove os demais teclados instalados.
+O [roteiro manual](docs/TESTE-MANUAL.md) registra verificações para depois da implementação da próxima fase. Ativar este teclado não remove os demais teclados instalados.
 
 ## Compilar
 
@@ -45,6 +47,6 @@ cd android
 
 Saída a partir da raiz do repositório: `android/app/build/outputs/apk/debug/app-debug.apk`. Esse é um APK de desenvolvimento para o piloto. Não há workflows de CI nesta fase.
 
-Catálogo de distribuição: [apk.escossio.com](https://apk.escossio.com). Novo backend ou mudança de infraestrutura no AGT permanece fora desta fase.
+Catálogo de distribuição: [apk.escossio.com](https://apk.escossio.com). A preparação atual não implanta backend nem altera a infraestrutura de produção no AGT.
 
 O [roadmap](docs/ROADMAP.md) registra as próximas etapas; a arquitetura v0.1 é referência histórica. A licença ainda será definida. Não foi incorporada uma base de teclado de terceiros.

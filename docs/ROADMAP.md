@@ -6,18 +6,22 @@ O teclado 0.1.0 foi compilado no CI03. O usuário relatou instalação, seleçã
 
 A 0.2.0 foi compilada no CI03 e publicada com assinatura e integridade conferidas. O usuário confirmou colagem de texto e relatou espaços indevidos antes da pontuação. A avaliação completa das novidades continua pendente.
 
-A 0.2.1 foi compilada e publicada: corrige a pontuação e permite escolher uma pasta de screenshots, com acesso persistido somente de leitura e botão para desativar. Uma imagem dessa pasta, modificada nos últimos 10 minutos, pode ser oferecida em campo compatível e inserida ao toque. Não há captura automática nem leitura da tela. A regra de pontuação passou por verificação focada; o comportamento integrado no aparelho ainda aguarda teste.
+A 0.2.1 continua sendo o último APK publicado. A pontuação passou por verificação focada e foi aprovada por relato do usuário. Print ainda não apareceu; pasta incorreta é uma hipótese, sem diagnóstico fechado. Novos ajustes de imagens e layout estão suspensos.
 
-## Depois do teclado básico
+## Agora — preparação OpenAI
 
-1. Melhorar a digitação a partir do uso observado, preservando a base funcional.
-2. Acrescentar assistência ao rascunho: o usuário escreve, solicita sugestões e escolhe o que aplicar.
-3. Acrescentar voz: pressionar o microfone, transcrever e melhorar a clareza preservando o sentido, com revisão antes de enviar. Fornecedor e backend ainda não definidos.
-4. Avaliar contexto opcional para a assistência de IA, incluindo screenshot, com armazenamento local no celular e regras explícitas de uso. O atalho de imagem atual não interpreta conversas.
-5. Avaliar perfis de situação escolhidos pelo usuário, como conhecer alguém e continuar a conversa entre Tinder e WhatsApp.
+A integração ainda não está implementada ou ativada. Preparar uma credencial OpenAI nova e exclusiva, armazenada somente no servidor, e um gateway autenticado antes de expor a API. A implantação com configuração concreta será um passo separado; preparar não significa operar.
+
+O próximo fluxo será rascunho em texto, solicitação explícita, sugestão para a frase inteira, revisão e aplicação pelo usuário. Não consultar a cada tecla, capturar tela ou enviar mensagens automaticamente. A base de digitação permanece preservada.
+
+O contrato e os limites propostos estão em [OPENAI.md](OPENAI.md).
+
+## Etapas posteriores
+
+Voz: pressionar o microfone, transcrever e melhorar a clareza preservando o sentido, com revisão antes de enviar. Contexto opcional para a IA, inclusive screenshot, fica para depois, com armazenamento local e regras de uso. Perfis de situação poderão acompanhar uma conversa entre aplicativos por escolha do usuário. Anúncios e divulgação estão adiados.
 
 Um perfil não comprova identidade nem autoriza vincular automaticamente interlocutores de aplicativos diferentes. O envio de conteúdo a um modelo, se necessário, será uma decisão separada de seu armazenamento local.
 
 ## Decisões ainda abertas
 
-Licença, fornecedor de IA, autenticação, limites de uso, retenção de contexto, implantação futura no AGT e requisitos de publicação na Play Store. Nenhum desses itens está implementado ou validado pela 0.2.1.
+Licença, modelo OpenAI, configuração de autenticação, limites de uso, retenção de contexto, implantação do gateway e requisitos da Play Store. A escolha de OpenAI não comprova configuração ou operação; o APK 0.2.1 continua local.
