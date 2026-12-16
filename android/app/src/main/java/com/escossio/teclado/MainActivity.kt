@@ -88,8 +88,10 @@ class MainActivity : Activity() {
             isSaveEnabled = false
         }, spaced())
         content.addView(label(
-            "Segure uma vogal para escolher um acento. Segure a seta de maiúsculas " +
-                "para travá-las. Use a tecla de troca para escolher outro teclado.", 16f
+            "Toque em uma sugestão para completar a palavra. Segure um número para usar " +
+                "o símbolo indicado e uma vogal para escolher um acento. O atalho Colar aparece " +
+                "quando há conteúdo compatível copiado. Segure a seta de maiúsculas para " +
+                "travá-las. Use a tecla de troca para escolher outro teclado.", 16f
         ), spaced(20))
         content.isFocusableInTouchMode = true
         content.requestFocus()

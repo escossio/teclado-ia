@@ -10,16 +10,24 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.TextUtils
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.SuperscriptSpan
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.PopupWindow
+import android.widget.Toast
 import java.util.Locale
 
 class CleanKeyboardService : InputMethodService() {
@@ -32,8 +40,22 @@ class CleanKeyboardService : InputMethodService() {
     private var dateTimeField = false
     private var passwordField = false
     private var keyboard: LinearLayout? = null
+    private var toolbar: LinearLayout? = null
+    private var inputViewActive = false
+    private var inputSession = 0L
+    private var selectionStart = -1
+    private var selectionEnd = -1
+    private val clipboard by lazy { ClipboardController(this) }
     private var accentPopup: PopupWindow? = null
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val toolbarUpdate = Runnable { refreshToolbar() }
+    private data class WordSnapshot(
+        val session: Long,
+        val connection: InputConnection,
+        val cursor: Int,
+        val prefix: String,
+        val following: String
+    )
     private var repeatingDelete = false
     private val repeatDelete = object : Runnable {
         override fun run() {
@@ -74,6 +96,10 @@ class CleanKeyboardService : InputMethodService() {
 
     override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        inputSession++
+        selectionStart = attribute.initialSelStart
+        selectionEnd = attribute.initialSelEnd
+        mainHandler.removeCallbacks(toolbarUpdate)
         stopRepeatingDelete()
         accentPopup?.dismiss()
         val typeClass = attribute.inputType and InputType.TYPE_MASK_CLASS
@@ -97,8 +123,12 @@ class CleanKeyboardService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        inputSession++
+        inputViewActive = true
+        clipboard.start { scheduleToolbarUpdate() }
         refreshAutomaticShift()
         renderKeyboard()
+        scheduleToolbarUpdate()
     }
 
     override fun onUpdateSelection(
@@ -108,27 +138,34 @@ class CleanKeyboardService : InputMethodService() {
         super.onUpdateSelection(
             oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd
         )
+        selectionStart = newSelStart
+        selectionEnd = newSelEnd
         val previous = shift
         refreshAutomaticShift()
         if (previous != shift && !symbols && !numericField) renderKeyboard()
+        scheduleToolbarUpdate()
     }
 
     override fun onFinishInput() {
+        clearToolbarSession()
         stopRepeatingDelete()
         accentPopup?.dismiss()
         super.onFinishInput()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        clearToolbarSession()
         stopRepeatingDelete()
         accentPopup?.dismiss()
         super.onFinishInputView(finishingInput)
     }
 
     override fun onDestroy() {
+        clearToolbarSession()
         stopRepeatingDelete()
         accentPopup?.dismiss()
         keyboard = null
+        toolbar = null
         super.onDestroy()
     }
 
@@ -136,10 +173,13 @@ class CleanKeyboardService : InputMethodService() {
         val root = keyboard ?: return
         stopRepeatingDelete()
         root.removeAllViews()
+        toolbar = addRow(if (isLandscape()) 36 else 42)
+        refreshToolbar()
         if (numericField) {
             addNumberKeyboard()
             return
         }
+        addNumberShortcutRow()
         if (symbols) addSymbolRows() else addLetterRows()
         val bottom = addRow()
         addKey(bottom, if (symbols) "ABC" else "123", 1.25f, "Letras ou símbolos", true) {
@@ -152,6 +192,27 @@ class CleanKeyboardService : InputMethodService() {
         addKey(bottom, "espaço", 3.5f, "Espaço") { insertText(" ") }
         addCharacter(bottom, ".", 0.8f)
         addEnterKey(bottom)
+    }
+
+    private fun addNumberShortcutRow() {
+        val row = addRow(if (isLandscape()) 36 else 46)
+        val symbols = listOf("!", "@", "#", "$", "%", "&", "*", "(", ")", "/")
+        "1234567890".forEachIndexed { index, digit ->
+            val number = digit.toString()
+            val symbol = symbols[index]
+            addKey(row, number, description = number + "; segure para " + symbol) {
+                insertText(number)
+            }.apply {
+                textSize = 20f
+                includeFontPadding = false
+                text = SpannableString(number + " " + symbol).apply {
+                    setSpan(RelativeSizeSpan(0.6f), 2, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    setSpan(SuperscriptSpan(), 2, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    setSpan(ForegroundColorSpan(accentColor), 2, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+                setOnLongClickListener { insertText(symbol); true }
+            }
+        }
     }
 
     private fun addLetterRows() {
@@ -186,12 +247,12 @@ class CleanKeyboardService : InputMethodService() {
         val first = if (extraSymbols) {
             listOf("[", "]", "{", "}", "<", ">", "^", "~", "=", "\\")
         } else {
-            listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+            listOf("@", "#", "$", "%", "&", "-", "+", "(", ")", "/")
         }
         val second = if (extraSymbols) {
             listOf("_", "|", "€", "£", "¢", "°", "•", "©", "®", "✓")
         } else {
-            listOf("@", "#", "$", "%", "&", "-", "+", "(", ")", "/")
+            listOf("*", "\"", "'", ":", ";", "!", "?", "_", "=", "\\")
         }
         for (characters in listOf(first, second)) {
             val row = addRow()
@@ -202,7 +263,9 @@ class CleanKeyboardService : InputMethodService() {
             extraSymbols = !extraSymbols
             renderKeyboard()
         }
-        listOf("*", "\"", "'", ":", ";", "!", "?").forEach { addCharacter(third, it) }
+        val punctuation = if (extraSymbols) listOf("*", "\"", "'", ":", ";", "!", "?")
+            else listOf("<", ">", "[", "]", "{", "}", "~")
+        punctuation.forEach { addCharacter(third, it) }
         addDeleteKey(third, 1.45f)
     }
 
@@ -232,11 +295,10 @@ class CleanKeyboardService : InputMethodService() {
         addEnterKey(row)
     }
 
-    private fun addRow(): LinearLayout {
+    private fun addRow(height: Int = if (isLandscape()) 44 else 60): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            val height = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) 42 else 54
             keyboard?.addView(this, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(height)
             ))
@@ -323,7 +385,7 @@ class CleanKeyboardService : InputMethodService() {
             text = label
             contentDescription = description
             isAllCaps = false
-            textSize = if (label.length > 2) 14f else 22f
+            textSize = if (label.length > 2) 15f else 24f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setTextColor(Color.WHITE)
             minWidth = 0
@@ -385,12 +447,14 @@ class CleanKeyboardService : InputMethodService() {
             shift = Shift.OFF
             if (!symbols && !numericField) renderKeyboard()
         }
+        scheduleToolbarUpdate()
     }
 
     private fun deleteOne() {
         val connection = currentInputConnection ?: return
         if (currentInputEditorInfo?.inputType == InputType.TYPE_NULL) {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+            scheduleToolbarUpdate()
             return
         }
         connection.finishComposingText()
@@ -400,7 +464,115 @@ class CleanKeyboardService : InputMethodService() {
         } else if (!connection.deleteSurroundingTextInCodePoints(1, 0)) {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
         }
+        scheduleToolbarUpdate()
     }
+
+    private fun clearToolbarSession() {
+        inputSession++
+        inputViewActive = false
+        mainHandler.removeCallbacks(toolbarUpdate)
+        clipboard.stop()
+        toolbar?.removeAllViews()
+    }
+
+    private fun scheduleToolbarUpdate() {
+        mainHandler.removeCallbacks(toolbarUpdate)
+        if (inputViewActive) mainHandler.postDelayed(toolbarUpdate, 40)
+    }
+
+    private fun refreshToolbar() {
+        val row = toolbar ?: return
+        row.removeAllViews()
+        if (!inputViewActive) return
+        val session = inputSession
+        val clipAction = clipboard.peek(currentInputEditorInfo)
+        if (clipAction != null) {
+            addKey(row, clipAction.label, 1.15f, clipAction.label, true) {
+                if (!inputViewActive || inputSession != session) return@addKey
+                val connection = currentInputConnection ?: return@addKey
+                val editor = currentInputEditorInfo ?: return@addKey
+                val error = clipboard.paste(clipAction.kind, connection, editor)
+                if (error != null) Toast.makeText(this, error, Toast.LENGTH_SHORT).show()
+                scheduleToolbarUpdate()
+            }.apply {
+                textSize = 13f
+                layoutParams = (layoutParams as LinearLayout.LayoutParams).apply {
+                    width = dp(94)
+                    weight = 0f
+                }
+            }
+        }
+        val snapshot = currentWord() ?: return
+        PortugueseAutocomplete.suggest(snapshot.prefix).forEach { word ->
+            addKey(row, word, 1f, "Completar com " + word) {
+                acceptSuggestion(snapshot, word)
+            }.apply {
+                textSize = 16f
+                setSingleLine(true)
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(dp(4), 0, dp(4), 0)
+            }
+        }
+    }
+
+    private fun currentWord(): WordSnapshot? {
+        if (!inputViewActive || numericField || passwordField || symbols) return null
+        val editor = currentInputEditorInfo ?: return null
+        val type = editor.inputType
+        if (type and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT ||
+            type and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0) return null
+        if (type and InputType.TYPE_MASK_VARIATION in setOf(
+                InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+                InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+                InputType.TYPE_TEXT_VARIATION_URI
+            )) return null
+        if (selectionStart < 0 || selectionStart != selectionEnd) return null
+        val connection = currentInputConnection ?: return null
+        return try {
+            if (!connection.getSelectedText(0).isNullOrEmpty()) return null
+            val before = connection.getTextBeforeCursor(64, 0)?.toString() ?: return null
+            val following = connection.getTextAfterCursor(1, 0)?.toString() ?: return null
+            // Complete only at the end of a word, without replacing text to the right.
+            if (following.firstOrNull()?.let { isWordCharacter(it) || it.isDigit() || it == '_' } == true) return null
+            val prefix = before.takeLastWhile { isWordCharacter(it) }
+            if (prefix.length !in 2..48 || selectionStart < prefix.length) return null
+            if (prefix.length == before.length && selectionStart > prefix.length) return null
+            val boundary = before.dropLast(prefix.length).lastOrNull()
+            if (boundary != null && (boundary.isDigit() || boundary in "_@./#")) return null
+            WordSnapshot(inputSession, connection, selectionStart, prefix, following)
+        } catch (_: RuntimeException) {
+            null
+        }
+    }
+
+    private fun acceptSuggestion(expected: WordSnapshot, word: String) {
+        val current = currentWord() ?: return
+        if (current.session != expected.session || current.connection !== expected.connection ||
+            current.cursor != expected.cursor || current.prefix != expected.prefix ||
+            current.following != expected.following) {
+            scheduleToolbarUpdate()
+            return
+        }
+        val connection = current.connection
+        connection.beginBatchEdit()
+        try {
+            connection.finishComposingText()
+            if (connection.setComposingRegion(current.cursor - current.prefix.length, current.cursor)) {
+                val ending = if (current.following.isEmpty()) " " else ""
+                connection.commitText(word + ending, 1)
+            }
+            connection.finishComposingText()
+        } finally {
+            connection.endBatchEdit()
+        }
+        scheduleToolbarUpdate()
+    }
+
+    private fun isWordCharacter(value: Char) = value.isLetter() ||
+        Character.getType(value) == Character.NON_SPACING_MARK.toInt()
+
+    private fun isLandscape() =
+        resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     private fun refreshAutomaticShift() {
         if (shift == Shift.LOCKED || numericField || passwordField) return

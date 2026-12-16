@@ -1,31 +1,39 @@
 # Teclado
 
-Teclado Android experimental, escrito em Kotlin, com código original. O primeiro incremento é um teclado funcional para digitação em português brasileiro. A assistência de IA será discutida e acrescentada depois.
+Teclado Android experimental, escrito em Kotlin, com código original e digitação local em português brasileiro. A assistência de IA será acrescentada em uma fase posterior.
 
 ## Estado atual
 
-Versão **0.1.0** compilada com sucesso no CI03: `BUILD SUCCESSFUL`, em 1 min 33 s, com 35 tarefas. A instalação e a digitação em aparelho ainda não foram verificadas; este é um piloto para teste manual.
+**0.2.0 compilada no CI03 e publicada** no catálogo de APKs. Assinatura, versão e integridade do download verificadas. O teste de uso das novidades em aparelho ainda está pendente.
+
+A **0.1.0** foi compilada no CI03. O usuário informou instalação e seleção do teclado e aprovou o uso básico no WhatsApp. Isso é um relato do usuário, não uma execução nossa nem a conclusão de todos os itens do roteiro manual.
 
 Repositório público: [escossio/teclado-ia](https://github.com/escossio/teclado-ia).
 
-## Escopo da fase 0
+## Escopo do incremento 0.2.0
 
-- Letras, ç e acentos; maiúsculas; números e símbolos.
-- Apagar, espaço e Enter conforme o campo de destino.
-- Seleção do teclado, configurações e campo de teste no aplicativo.
-- Digitação local, sem rede, backend, IA, leitura de conversas ou perfis.
+- Preservar letras, ç, acentos, maiúsculas, apagar, espaço, Enter, seletor, configurações e campo de teste.
+- Teclas aproximadamente 10% mais altas; linha permanente de dígitos com símbolos menores visíveis nas mesmas teclas, inseridos ao segurar.
+- Até três sugestões para completar palavras, calculadas offline com vocabulário inicial próprio e aplicadas ao toque.
+- Colar texto e, quando o editor aceitar e o provedor permitir acesso, imagens; sem histórico da área de transferência.
 
-O aplicativo se chama **Teclado** e usa o identificador `com.escossio.teclado`. Autocorreção, deslize e ditado não fazem parte deste primeiro incremento.
+O aplicativo se chama **Teclado** e usa `com.escossio.teclado`. Esta versão não inclui rede, backend, IA, aprendizado do texto digitado, contexto de conversas ou perfis. Autocorreção automática, deslize e ditado ficam fora do incremento.
+
+O autocompletar começa com duas letras no fim de uma palavra e tem cobertura limitada ao vocabulário inicial. Fica oculto em senhas, com seleção ou cursor no meio da palavra. Colar usa o conteúdo atual da área de transferência, sem prévia nem armazenamento próprio; imagens dependem de compatibilidade e permissão do provedor. Tirar uma captura não é uma solicitação para o teclado ler a tela ou a galeria.
 
 ## Experimentar
 
-Instale o [APK 0.1.0 de debug, piloto para teste manual](https://apk.escossio.com/apk/teclado-ia-0.1.0-debug.apk), abra Teclado, habilite-o nas configurações de entrada do Android e selecione-o no seletor de teclados. Use o campo de teste antes de experimentar outros aplicativos. Os nomes das telas do sistema podem variar conforme o aparelho.
+Piloto atual: [APK 0.2.0 de debug](https://apk.escossio.com/apk/teclado-ia-0.2.0-debug.apk), 949.254 bytes. Versão anterior preservada: [APK 0.1.0 de debug](https://apk.escossio.com/apk/teclado-ia-0.1.0-debug.apk).
+
+Instale o APK como atualização da 0.1.0: pacote e assinatura foram mantidos, e o código da versão passou para 2. Na primeira instalação, abra Teclado, habilite-o nas configurações de entrada do Android e selecione-o. Use o campo de teste antes de experimentar outros aplicativos; os nomes das telas do sistema podem variar conforme o aparelho.
+
+SHA-256 do APK 0.2.0: `b97283c4f8da5e7e275decc14cbd1b0bea997d250c42af618f4d7c8e440fa1a4`.
 
 Faça a verificação curta de [teste manual](docs/TESTE-MANUAL.md). Ativar este teclado não remove os demais teclados instalados.
 
 ## Compilar
 
-Compilação realizada no CI03 com Java 17, Gradle 9.6.0 e Android Gradle Plugin 9.4.0. O projeto usa Android SDK 36 para compilação e destino; a versão mínima é Android 8.0 (API 26). A partir da raiz do repositório:
+Ambiente usado no CI03: Java 17, Gradle 9.6.0 e Android Gradle Plugin 9.4.0; SDK 36 para compilação e destino, mínimo Android 8.0 (API 26). O build final da 0.2.0 terminou com `BUILD SUCCESSFUL` em 16 segundos. A partir da raiz do repositório:
 
 ```bash
 cd android
@@ -34,7 +42,7 @@ cd android
 
 Saída a partir da raiz do repositório: `android/app/build/outputs/apk/debug/app-debug.apk`. Esse é um APK de desenvolvimento para o piloto. Não há workflows de CI nesta fase.
 
-Catálogo de distribuição: [apk.escossio.com](https://apk.escossio.com). Implantação futura no AGT permanece fora desta fase.
+Catálogo de distribuição: [apk.escossio.com](https://apk.escossio.com). Novo backend ou mudança de infraestrutura no AGT permanece fora desta fase.
 
 ## Evolução e licença
 
