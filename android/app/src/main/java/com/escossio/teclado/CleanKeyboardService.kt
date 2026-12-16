@@ -1,0 +1,425 @@
+package com.escossio.teclado
+
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
+import android.inputmethodservice.InputMethodService
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.text.InputType
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowInsets
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.PopupWindow
+import java.util.Locale
+
+class CleanKeyboardService : InputMethodService() {
+    private enum class Shift { OFF, ONCE, LOCKED }
+    private var shift = Shift.OFF
+    private var symbols = false
+    private var extraSymbols = false
+    private var numericField = false
+    private var phoneField = false
+    private var dateTimeField = false
+    private var passwordField = false
+    private var keyboard: LinearLayout? = null
+    private var accentPopup: PopupWindow? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var repeatingDelete = false
+    private val repeatDelete = object : Runnable {
+        override fun run() {
+            if (repeatingDelete) {
+                deleteOne()
+                mainHandler.postDelayed(this, 70)
+            }
+        }
+    }
+    private val portuguese = Locale.forLanguageTag("pt-BR")
+    private val backgroundColor = Color.rgb(21, 27, 36)
+    private val keyColor = Color.rgb(39, 49, 62)
+    private val actionColor = Color.rgb(51, 66, 84)
+    private val accentColor = Color.rgb(169, 204, 255)
+
+    override fun onCreateInputView(): View {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(backgroundColor)
+            setPadding(dp(3), dp(5), dp(3), dp(4))
+            setOnApplyWindowInsetsListener { view, insets ->
+                val bottom = if (Build.VERSION.SDK_INT >= 30) {
+                    insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+                } else {
+                    @Suppress("DEPRECATION")
+                    insets.systemWindowInsetBottom
+                }
+                view.setPadding(dp(3), dp(5), dp(3), dp(4) + bottom)
+                insets
+            }
+        }
+        keyboard = root
+        renderKeyboard()
+        return root
+    }
+
+    override fun onEvaluateFullscreenMode() = false
+
+    override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
+        super.onStartInput(attribute, restarting)
+        stopRepeatingDelete()
+        accentPopup?.dismiss()
+        val typeClass = attribute.inputType and InputType.TYPE_MASK_CLASS
+        val variation = attribute.inputType and InputType.TYPE_MASK_VARIATION
+        numericField = typeClass == InputType.TYPE_CLASS_NUMBER ||
+            typeClass == InputType.TYPE_CLASS_PHONE || typeClass == InputType.TYPE_CLASS_DATETIME
+        phoneField = typeClass == InputType.TYPE_CLASS_PHONE
+        dateTimeField = typeClass == InputType.TYPE_CLASS_DATETIME
+        passwordField = (typeClass == InputType.TYPE_CLASS_TEXT && variation in setOf(
+            InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+        )) || (typeClass == InputType.TYPE_CLASS_NUMBER &&
+            variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
+        symbols = false
+        extraSymbols = false
+        shift = Shift.OFF
+        refreshAutomaticShift()
+        renderKeyboard()
+    }
+
+    override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        refreshAutomaticShift()
+        renderKeyboard()
+    }
+
+    override fun onUpdateSelection(
+        oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int,
+        candidatesStart: Int, candidatesEnd: Int
+    ) {
+        super.onUpdateSelection(
+            oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd
+        )
+        val previous = shift
+        refreshAutomaticShift()
+        if (previous != shift && !symbols && !numericField) renderKeyboard()
+    }
+
+    override fun onFinishInput() {
+        stopRepeatingDelete()
+        accentPopup?.dismiss()
+        super.onFinishInput()
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        stopRepeatingDelete()
+        accentPopup?.dismiss()
+        super.onFinishInputView(finishingInput)
+    }
+
+    override fun onDestroy() {
+        stopRepeatingDelete()
+        accentPopup?.dismiss()
+        keyboard = null
+        super.onDestroy()
+    }
+
+    private fun renderKeyboard() {
+        val root = keyboard ?: return
+        stopRepeatingDelete()
+        root.removeAllViews()
+        if (numericField) {
+            addNumberKeyboard()
+            return
+        }
+        if (symbols) addSymbolRows() else addLetterRows()
+        val bottom = addRow()
+        addKey(bottom, if (symbols) "ABC" else "123", 1.25f, "Letras ou símbolos", true) {
+            symbols = !symbols
+            extraSymbols = false
+            renderKeyboard()
+        }
+        addSwitchKey(bottom)
+        addCharacter(bottom, ",", 0.8f)
+        addKey(bottom, "espaço", 3.5f, "Espaço") { insertText(" ") }
+        addCharacter(bottom, ".", 0.8f)
+        addEnterKey(bottom)
+    }
+
+    private fun addLetterRows() {
+        for (letters in listOf("qwertyuiop", "asdfghjklç")) {
+            val row = addRow()
+            letters.forEach { addCharacter(row, it.toString()) }
+        }
+        val row = addRow()
+        addKey(
+            row, if (shift == Shift.LOCKED) "⇪" else "⇧", 1.45f,
+            when (shift) {
+                Shift.OFF -> "Maiúsculas; segure para travar"
+                Shift.ONCE -> "Próxima letra maiúscula; toque para minúsculas"
+                Shift.LOCKED -> "Maiúsculas travadas; toque para minúsculas"
+            }, true
+        ) {
+            shift = if (shift == Shift.OFF) Shift.ONCE else Shift.OFF
+            renderKeyboard()
+        }.apply {
+            if (shift != Shift.OFF) setTextColor(accentColor)
+            setOnLongClickListener {
+                shift = Shift.LOCKED
+                renderKeyboard()
+                true
+            }
+        }
+        "zxcvbnm".forEach { addCharacter(row, it.toString()) }
+        addDeleteKey(row, 1.45f)
+    }
+
+    private fun addSymbolRows() {
+        val first = if (extraSymbols) {
+            listOf("[", "]", "{", "}", "<", ">", "^", "~", "=", "\\")
+        } else {
+            listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+        }
+        val second = if (extraSymbols) {
+            listOf("_", "|", "€", "£", "¢", "°", "•", "©", "®", "✓")
+        } else {
+            listOf("@", "#", "$", "%", "&", "-", "+", "(", ")", "/")
+        }
+        for (characters in listOf(first, second)) {
+            val row = addRow()
+            characters.forEach { addCharacter(row, it) }
+        }
+        val third = addRow()
+        addKey(third, if (extraSymbols) "123" else "=\\<", 1.45f, "Mais símbolos", true) {
+            extraSymbols = !extraSymbols
+            renderKeyboard()
+        }
+        listOf("*", "\"", "'", ":", ";", "!", "?").forEach { addCharacter(third, it) }
+        addDeleteKey(third, 1.45f)
+    }
+
+    private fun addNumberKeyboard() {
+        var row = addRow()
+        listOf("1", "2", "3").forEach { addCharacter(row, it) }
+        addDeleteKey(row)
+        row = addRow()
+        listOf("4", "5", "6", when {
+            phoneField -> "*"
+            dateTimeField -> "/"
+            else -> "-"
+        }).forEach { addCharacter(row, it) }
+        row = addRow()
+        listOf("7", "8", "9", when {
+            phoneField -> "#"
+            dateTimeField -> ":"
+            else -> "+"
+        }).forEach { addCharacter(row, it) }
+        row = addRow()
+        addSwitchKey(row)
+        addCharacter(row, ",", 0.8f)
+        addCharacter(row, "0", 1.4f).apply {
+            if (phoneField) setOnLongClickListener { insertText("+"); true }
+        }
+        addCharacter(row, ".", 0.8f)
+        addEnterKey(row)
+    }
+
+    private fun addRow(): LinearLayout {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            val height = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) 42 else 54
+            keyboard?.addView(this, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(height)
+            ))
+        }
+    }
+
+    private fun addCharacter(row: LinearLayout, value: String, weight: Float = 1f): Button {
+        val label = displayCharacter(value)
+        return addKey(row, label, weight, label) { insertText(displayCharacter(value)) }.apply {
+            val accents = when (value) {
+                "a" -> listOf("a", "á", "à", "â", "ã", "ä")
+                "e" -> listOf("e", "é", "ê", "è", "ë")
+                "i" -> listOf("i", "í", "ì", "î", "ï")
+                "o" -> listOf("o", "ó", "ô", "õ", "ò", "ö")
+                "u" -> listOf("u", "ú", "ü", "ù", "û")
+                "c" -> listOf("c", "ç")
+                "n" -> listOf("n", "ñ")
+                else -> emptyList()
+            }
+            if (accents.isNotEmpty()) {
+                contentDescription = "$label; segure para acentos"
+                setOnLongClickListener { showAccents(this, accents); true }
+            }
+        }
+    }
+
+    private fun addSwitchKey(row: LinearLayout) {
+        addKey(row, "⌨", 0.95f, "Trocar teclado", true) {
+            getSystemService(InputMethodManager::class.java).showInputMethodPicker()
+        }
+    }
+
+    private fun addDeleteKey(row: LinearLayout, weight: Float = 1f) {
+        addKey(row, "⌫", weight, "Apagar; segure para repetir", true) { deleteOne() }.apply {
+            setOnLongClickListener {
+                repeatingDelete = true
+                mainHandler.post(repeatDelete)
+                true
+            }
+            setOnTouchListener { _, event ->
+                if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                    stopRepeatingDelete()
+                }
+                false
+            }
+        }
+    }
+
+    private fun addEnterKey(row: LinearLayout) {
+        val action = enterAction()
+        val label = when (action) {
+            EditorInfo.IME_ACTION_GO -> "Ir"
+            EditorInfo.IME_ACTION_SEARCH -> "Buscar"
+            EditorInfo.IME_ACTION_SEND -> "Enviar"
+            EditorInfo.IME_ACTION_NEXT -> "Próximo"
+            EditorInfo.IME_ACTION_DONE -> "OK"
+            EditorInfo.IME_ACTION_PREVIOUS -> "Anterior"
+            else -> "↵"
+        }
+        addKey(row, label, 1.75f, if (label == "↵") "Nova linha" else label, true) {
+            val currentAction = enterAction()
+            val connection = currentInputConnection ?: return@addKey
+            if (currentAction != EditorInfo.IME_ACTION_NONE && currentAction != EditorInfo.IME_ACTION_UNSPECIFIED) {
+                connection.performEditorAction(currentAction)
+            } else if (currentInputEditorInfo?.inputType == InputType.TYPE_NULL) {
+                sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+            } else {
+                insertText("\n")
+            }
+        }
+    }
+
+    private fun enterAction(): Int {
+        val options = currentInputEditorInfo?.imeOptions ?: return EditorInfo.IME_ACTION_NONE
+        if (options and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) return EditorInfo.IME_ACTION_NONE
+        return options and EditorInfo.IME_MASK_ACTION
+    }
+
+    private fun addKey(
+        row: LinearLayout, label: String, weight: Float = 1f, description: String = label,
+        action: Boolean = false, onPress: () -> Unit
+    ): Button {
+        return Button(this).apply {
+            text = label
+            contentDescription = description
+            isAllCaps = false
+            textSize = if (label.length > 2) 14f else 22f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(Color.WHITE)
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = 0
+            minimumHeight = 0
+            setPadding(0, 0, 0, 0)
+            gravity = Gravity.CENTER
+            background = StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_pressed), keyBackground(Color.rgb(77, 100, 127)))
+                addState(intArrayOf(), keyBackground(if (action) actionColor else keyColor))
+            }
+            setOnClickListener { onPress() }
+            row.addView(this, LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.MATCH_PARENT, weight
+            ).apply {
+                setMargins(dp(2), dp(3), dp(2), dp(3))
+            })
+        }
+    }
+
+    private fun showAccents(anchor: View, values: List<String>) {
+        accentPopup?.dismiss()
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+            background = keyBackground(actionColor)
+        }
+        val width = (dp(48) * values.size + dp(6)).coerceAtMost(resources.displayMetrics.widthPixels - dp(12))
+        val popup = PopupWindow(row, width, dp(62), false).apply {
+            isOutsideTouchable = true
+            setBackgroundDrawable(keyBackground(actionColor))
+            elevation = dp(8).toFloat()
+            inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
+        }
+        values.forEach { value ->
+            addKey(row, displayCharacter(value)) {
+                popup.dismiss()
+                insertText(displayCharacter(value))
+            }
+        }
+        val location = IntArray(2)
+        anchor.getLocationOnScreen(location)
+        val maxX = (resources.displayMetrics.widthPixels - width - dp(6)).coerceAtLeast(dp(6))
+        val x = (location[0] + anchor.width / 2 - width / 2).coerceIn(dp(6), maxX)
+        accentPopup = popup
+        popup.setOnDismissListener { if (accentPopup === popup) accentPopup = null }
+        popup.showAtLocation(anchor, Gravity.TOP or Gravity.START, x, (location[1] - dp(65)).coerceAtLeast(dp(4)))
+    }
+
+    private fun insertText(value: String) {
+        val connection = currentInputConnection ?: return
+        if (currentInputEditorInfo?.inputType == InputType.TYPE_NULL) {
+            sendKeyChar(value.first())
+        } else {
+            connection.commitText(value, 1)
+        }
+        if (shift == Shift.ONCE) {
+            shift = Shift.OFF
+            if (!symbols && !numericField) renderKeyboard()
+        }
+    }
+
+    private fun deleteOne() {
+        val connection = currentInputConnection ?: return
+        if (currentInputEditorInfo?.inputType == InputType.TYPE_NULL) {
+            sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+            return
+        }
+        connection.finishComposingText()
+        val selected = connection.getSelectedText(0)
+        if (!selected.isNullOrEmpty()) {
+            connection.commitText("", 1)
+        } else if (!connection.deleteSurroundingTextInCodePoints(1, 0)) {
+            sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+        }
+    }
+
+    private fun refreshAutomaticShift() {
+        if (shift == Shift.LOCKED || numericField || passwordField) return
+        val type = currentInputEditorInfo?.inputType ?: return
+        shift = if ((currentInputConnection?.getCursorCapsMode(type) ?: 0) != 0) Shift.ONCE else Shift.OFF
+    }
+
+    private fun stopRepeatingDelete() {
+        repeatingDelete = false
+        mainHandler.removeCallbacks(repeatDelete)
+    }
+
+    private fun displayCharacter(value: String) =
+        if (!symbols && shift != Shift.OFF) value.uppercase(portuguese) else value
+
+    private fun keyBackground(color: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(7).toFloat()
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
+}
